@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BATTLE ROYALE</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    font-family: 'Courier New', monospace;
+    color: #fff;
+    overflow: hidden;
+    user-select: none;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #startScreen {
+    position: fixed; inset: 0; z-index: 100;
+    background: radial-gradient(ellipse at center, #1a0a00 0%, #050508 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 24px;
+  }
+  #startScreen h1 {
+    font-family: 'Courier New', monospace;
+    font-size: clamp(2.5rem, 6vw, 5rem);
+    font-weight: 900;
+    color: #f5a623;
+    text-shadow: 0 0 40px rgba(245,166,35,0.6), 0 0 80px rgba(245,166,35,0.3);
+    letter-spacing: 10px;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+  #startScreen .subtitle { color: #aaa; font-size: 1rem; letter-spacing: 4px; }
+  #startBtn {
+    margin-top: 10px;
+    padding: 18px 70px;
+    background: #f5a623;
+    border: none; color: #000;
+    font-family: 'Courier New', monospace;
+    font-size: 1.3rem; font-weight: 700;
+    letter-spacing: 4px; cursor: pointer;
+    clip-path: polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%);
+    transition: all .2s;
+  }
+  #startBtn:hover { background: #fff; transform: scale(1.05); }
+  #startScreen .controls-hint {
+    font-size: 0.8rem; color: #555; letter-spacing: 2px; text-align: center;
+    line-height: 2;
+  }
+
+  #gameWrapper {
+    position: fixed;
+    inset: 0;
+    display: none;
+  }
+  #gameWrapper.active {
+    display: block;
+  }
+
+  #gameCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    display: block;
+  }
+
+  /* ── HUD ── */
+  #hud {
+    position: absolute; inset: 0;
+    pointer-events: none;
+  }
+
+  /* Health */
+  #healthBox {
+    position: absolute; bottom: 28px; left: 28px;
+    width: 200px;
+  }
+  .hud-label {
+    font-size: 0.65rem; letter-spacing: 3px; color: #f5a623;
+    margin-bottom: 5px; font-weight: 700;
+  }
+  #healthBg {
+    width: 100%; height: 12px;
+    background: #1a1a1a; border: 1px solid #444;
+    clip-path: polygon(4px 0%, 100% 0%, calc(100% - 4px) 100%, 0% 100%);
+  }
+  #healthFill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #e74c3c, #ff7675);
+    transition: width 0.2s;
+    clip-path: polygon(4px 0%, 100% 0%, calc(100% - 4px) 100%, 0% 100%);
+  }
+  #healthNum {
+    font-size: 0.85rem; color: #ccc; margin-top: 3px;
+  }
+
+  /* Ammo */
+  #ammoBox {
+    position: absolute; bottom: 28px; right: 28px;
+    text-align: right;
+  }
+  #ammoCount {
+    font-size: 3rem; font-weight: 700; color: #fff; line-height: 1;
+  }
+  #ammoReserve { font-size: 0.9rem; color: #888; }
+  #weaponName { font-size: 0.7rem; color: #f5a623; letter-spacing: 3px; margin-top: 3px; }
+
+  /* Zone */
+  #zoneBox {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    text-align: center; background: rgba(0,0,0,0.5);
+    padding: 6px 20px;
+    border-bottom: 2px solid #e74c3c;
+  }
+  #zoneLabel { font-size: 0.6rem; color: #e74c3c; letter-spacing: 3px; }
+  #zoneTimer { font-size: 1.8rem; font-weight: 700; color: #fff; }
+
+  /* Players alive */
+  #aliveBox {
+    position: absolute; top: 16px; right: 200px;
+    text-align: center; background: rgba(0,0,0,0.5);
+    padding: 6px 20px;
+  }
+  #aliveLabel { font-size: 0.6rem; color: #aaa; letter-spacing: 3px; }
+  #aliveCount { font-size: 1.8rem; font-weight: 700; color: #f5a623; }
+
+  /* Minimap */
+  #minimapWrapper {
+    position: absolute; top: 16px; left: 16px;
+    width: 160px; height: 160px;
+    border: 2px solid rgba(245,166,35,0.4);
+    background: rgba(0,0,0,0.6);
+    overflow: hidden;
+  }
+  #minimapCanvas { display: block; }
+  #minimapLabel {
+    position: absolute; bottom: 3px; left: 4px;
+    font-size: 0.55rem; letter-spacing: 2px; color: #f5a623;
+  }
+
+  /* Kill feed */
+  #killFeed {
+    position: absolute; top: 16px; right: 16px;
+    width: 270px;
+    display: flex; flex-direction: column; gap: 4px; align-items: flex-end;
+  }
+  .killEntry {
+    background: rgba(0,0,0,0.75);
+    border-left: 3px solid #f5a623;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    animation: slideIn 0.3s ease, fadeOut 0.4s ease 2.4s forwards;
+    max-width: 270px;
+  }
+  @keyframes slideIn { from{transform:translateX(40px);opacity:0} to{transform:translateX(0);opacity:1} }
+  @keyframes fadeOut { to{opacity:0;transform:translateX(10px)} }
+
+  /* Crosshair */
+  #crosshair {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 24px; height: 24px;
+    pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(255,255,255,0.85);
+  }
+  #crosshair::before { width: 2px; height: 100%; left: 50%; transform: translateX(-50%); }
+  #crosshair::after  { width: 100%; height: 2px; top: 50%; transform: translateY(-50%); }
+  #crosshairDot {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    width: 4px; height: 4px;
+    background: #f5a623;
+    border-radius: 50%;
+  }
+
+  /* Damage flash overlay */
+  #dmgOverlay {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    border: 8px solid transparent;
+    transition: border-color 0.05s;
+  }
+  #dmgOverlay.flash {
+    border-color: rgba(231,76,60,0.8);
+    animation: dmgAnim 0.25s ease forwards;
+  }
+  @keyframes dmgAnim { 0%{border-color:rgba(231,76,60,0.9)} 100%{border-color:transparent} }
+
+  /* Controls hint */
+  #controlsHint {
+    position: absolute; bottom: 28px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.65rem; color: #444;
+    letter-spacing: 2px;
+  }
+
+  /* End screens */
+  #deathScreen, #winScreen {
+    position: absolute; inset: 0; z-index: 50;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(4px);
+    pointer-events: all;
+  }
+  #deathScreen h2 {
+    font-size: 5rem; font-weight: 900; letter-spacing: 8px;
+    color: #e74c3c;
+    text-shadow: 0 0 50px rgba(231,76,60,0.7);
+  }
+  #winScreen h2 {
+    font-size: 5rem; font-weight: 900; letter-spacing: 6px;
+    color: #f5a623;
+    text-shadow: 0 0 50px rgba(245,166,35,0.7);
+  }
+  #deathScreen p, #winScreen p { color: #bbb; font-size: 1rem; letter-spacing: 2px; }
+  .endBtn {
+    padding: 16px 60px;
+    background: #f5a623; border: none; color: #000;
+    font-size: 1rem; font-weight: 700;
+    letter-spacing: 4px; cursor: pointer;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+    transition: background 0.2s;
+  }
+  .endBtn:hover { background: #fff; }
+</style>
+</head>
+<body>
+
+<!-- ══════ START SCREEN ══════ -->
+<div id="startScreen">
+  <h1>BATTLE ROYALE</h1>
+  <p class="subtitle">100 PLAYERS · LAST ONE STANDING</p>
+  <button id="startBtn" onclick="startGame()">▶ PLAY NOW</button>
+  <div class="controls-hint">
+    WASD · MOVE &nbsp;|&nbsp; MOUSE · AIM &nbsp;|&nbsp; CLICK · SHOOT &nbsp;|&nbsp; R · RELOAD
+  </div>
+</div>
+
+<!-- ══════ GAME ══════ -->
+<div id="gameWrapper">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <!-- Health -->
+    <div id="healthBox">
+      <div class="hud-label">HEALTH</div>
+      <div id="healthBg"><div id="healthFill"></div></div>
+      <div id="healthNum">100 / 100</div>
+    </div>
+
+    <!-- Ammo -->
+    <div id="ammoBox">
+      <div class="hud-label">AMMO</div>
+      <div id="ammoCount">30</div>
+      <div id="ammoReserve">/ 120</div>
+      <div id="weaponName">AR-15</div>
+    </div>
+
+    <!-- Zone -->
+    <div id="zoneBox">
+      <div id="zoneLabel">SAFE ZONE</div>
+      <div id="zoneTimer">60</div>
+    </div>
+
+    <!-- Alive count -->
+    <div id="aliveBox">
+      <div id="aliveLabel">ALIVE</div>
+      <div id="aliveCount">100</div>
+    </div>
+
+    <!-- Minimap -->
+    <div id="minimapWrapper">
+      <canvas id="minimapCanvas" width="160" height="160"></canvas>
+      <div id="minimapLabel">MAP</div>
+    </div>
+
+    <!-- Kill Feed -->
+    <div id="killFeed"></div>
+
+    <!-- Crosshair -->
+    <div id="crosshair"><div id="crosshairDot"></div></div>
+
+    <!-- Damage flash -->
+    <div id="dmgOverlay"></div>
+
+    <!-- Controls -->
+    <div id="controlsHint">WASD MOVE · MOUSE AIM · CLICK SHOOT · R RELOAD</div>
+  </div>
+
+  <!-- Death -->
+  <div id="deathScreen">
+    <h2>ELIMINATED</h2>
+    <p id="deathStats">Kills: 0</p>
+    <button class="endBtn" onclick="location.reload()">PLAY AGAIN</button>
+  </div>
+  <!-- Win -->
+  <div id="winScreen">
+    <h2>#1 WINNER!</h2>
+    <p id="winStats">Kills: 0</p>
+    <button class="endBtn" onclick="location.reload()">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ════════════════════════════════════════════════
+//  BATTLE ROYALE — Pure HTML/CSS/JS
+// ════════════════════════════════════════════════
+
+const canvas  = document.getElementById('gameCanvas');
+const ctx     = canvas.getContext('2d');
+const mmCanvas = document.getElementById('minimapCanvas');
+const mctx    = mmCanvas.getContext('2d');
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── World constants ──
+const WORLD  = 4000;
+const TILE   = 40;
+const COLS   = WORLD / TILE;   // 100 cols/rows
+
+// Tile types
+const GRASS=0, DIRT=1, WATER=2, FOREST=3, ROAD=4, BUILDING=5;
+
+// ── State ──
+let terrain   = [];
+let buildings = [];
+let trees     = [];
+let loot      = [];
+let bullets   = [];
+let particles = [];
+let bots      = [];
+let player    = null;
+let cam       = { x:0, y:0 };
+let keys      = {};
+let mouse     = { x:0, y:0, down:false };
+let running   = false;
+let kills     = 0;
+let gameTime  = 0;
+let shootCD   = 0;
+
+// Zone
+let zone = {
+  cx: WORLD/2, cy: WORLD/2, r: WORLD*0.65,
+  tcx: WORLD/2, tcy: WORLD/2, tr: WORLD*0.45,
+  timer: 60, phase: 0
+};
+
+// ── Terrain colors ──
+const TC = {
+  [GRASS]:    ['#2d5a27','#336b2c','#3a7a31','#294f22'],
+  [DIRT]:     ['#8b6914','#9c7a1a','#7a5c10','#a08420'],
+  [WATER]:    ['#1a3a5c','#1e4570','#163060','#1a3a5c'],
+  [FOREST]:   ['#1a3d16','#1e4819','#163211'],
+  [ROAD]:     ['#555555','#505050','#484848','#5a5a5a'],
+  [BUILDING]: ['#7a7a7a','#888','#6e6e6e'],
+};
+
+// ════════════════════════════════════════════════
+//  MAP GENERATION
+// ════════════════════════════════════════════════
+function genMap() {
+  terrain   = new Array(COLS*COLS).fill(GRASS);
+  buildings = [];
+  trees     = [];
+  loot      = [];
+
+  // Roads (grid)
+  [25,50,75].forEach(pct => {
+    const row = Math.floor(COLS * pct/100);
+    const col = Math.floor(COLS * pct/100);
+    for (let i=0; i<COLS; i++) {
+      terrain[row*COLS+i] = ROAD;
+      terrain[i*COLS+col] = ROAD;
+    }
+  });
+
+  // Water patches
+  for (let i=0; i<10; i++) spawnCircle(WATER, 4+Math.random()*8);
+
+  // Forest patches
+  for (let i=0; i<25; i++) {
+    const cx = 5 + Math.random()*(COLS-10)|0;
+    const cy = 5 + Math.random()*(COLS-10)|0;
+    const r  = 3 + Math.random()*6|0;
+    spawnCircle(FOREST, r, cx, cy);
+    for (let j=0; j<12; j++) {
+      trees.push({
+        x: (cx+(Math.random()-.5)*r*2)*TILE,
+        y: (cy+(Math.random()-.5)*r*2)*TILE,
+        r: 10+Math.random()*10
+      });
+    }
+  }
+
+  // Buildings
+  for (let i=0; i<90; i++) {
+    const bw = 3+Math.random()*4|0, bh = 3+Math.random()*4|0;
+    const bx = 3+Math.random()*(COLS-bw-6)|0;
+    const by = 3+Math.random()*(COLS-bh-6)|0;
+    const b = { x:bx*TILE, y:by*TILE, w:bw*TILE, h:bh*TILE };
+    buildings.push(b);
+    for (let dy=0; dy<bh; dy++) for (let dx=0; dx<bw; dx++)
+      terrain[(by+dy)*COLS+(bx+dx)] = BUILDING;
+    // Loot inside
+    loot.push({
+      x: b.x+b.w/2+(Math.random()-.5)*b.w*.5,
+      y: b.y+b.h/2+(Math.random()-.5)*b.h*.5,
+      type: Math.random()<.5?'hp':'ammo', gone:false
+    });
+  }
+
+  // Scattered loot
+  for (let i=0; i<120; i++)
+    loot.push({ x:200+Math.random()*(WORLD-400), y:200+Math.random()*(WORLD-400),
+                type: Math.random()<.5?'hp':'ammo', gone:false });
+}
+
+function spawnCircle(type, r, cx, cy) {
+  cx = cx ?? Math.random()*COLS|0;
+  cy = cy ?? Math.random()*COLS|0;
+  r  = r|0;
+  for (let dy=-r; dy<=r; dy++) for (let dx=-r; dx<=r; dx++) {
+    if (dx*dx+dy*dy > r*r) continue;
+    const ix=cx+dx, iy=cy+dy;
+    if (ix<0||iy<0||ix>=COLS||iy>=COLS) continue;
+    if (type !== FOREST || terrain[iy*COLS+ix] === GRASS)
+      terrain[iy*COLS+ix] = type;
+  }
+}
+
+// ════════════════════════════════════════════════
+//  ENTITY HELPERS
+// ════════════════════════════════════════════════
+function mkPlayer(x, y, isHuman) {
+  return {
+    x, y, r:14,
+    hp:100, maxHp:100,
+    spd: isHuman ? 210 : 110+Math.random()*70,
+    angle:0,
+    ammo:30, reserve:120,
+    reloading:false, reloadTimer:0,
+    isHuman, alive:true,
+    color: isHuman ? '#f5a623' : `hsl(${Math.random()*360|0},60%,55%)`,
+    name: isHuman ? 'YOU' : 'BOT'+(Math.random()*999|0),
+    kills:0,
+    // AI
+    aiState:'wander', aiTimer:0, aiDx:0, aiDy:0,
+    shootDelay:300+Math.random()*800, lastShot:0
+  };
+}
+
+function inBuilding(x, y, r=0) {
+  for (const b of buildings)
+    if (x-r<b.x+b.w && x+r>b.x && y-r<b.y+b.h && y+r>b.y) return true;
+  return false;
+}
+
+function tileAt(x, y) {
+  const tx=Math.floor(x/TILE), ty=Math.floor(y/TILE);
+  if (tx<0||ty<0||tx>=COLS||ty>=COLS) return GRASS;
+  return terrain[ty*COLS+tx];
+}
+
+function isWater(x,y) { return tileAt(x,y)===WATER; }
+
+function moveEntity(e, dx, dy, dt) {
+  const spd = e.spd;
+  const nx = e.x + dx*spd*dt;
+  const ny = e.y + dy*spd*dt;
+  const cx = Math.max(e.r, Math.min(WORLD-e.r, nx));
+  const cy = Math.max(e.r, Math.min(WORLD-e.r, ny));
+  if (!inBuilding(cx, e.y, e.r-2) && !isWater(cx,e.y)) e.x = cx;
+  if (!inBuilding(e.x, cy, e.r-2) && !isWater(e.x,cy)) e.y = cy;
+}
+
+// ════════════════════════════════════════════════
+//  SHOOTING
+// ════════════════════════════════════════════════
+function doShoot(src, ang) {
+  if (src.ammo<=0) return;
+  src.ammo--;
+  const bx = src.x + Math.cos(ang)*src.r*1.2;
+  const by = src.y + Math.sin(ang)*src.r*1.2;
+  bullets.push({ x:bx, y:by, vx:Math.cos(ang)*720, vy:Math.sin(ang)*720,
+    owner:src, r:3, dmg:18+Math.random()*12|0, life:1.5 });
+  // Muzzle flash
+  for (let i=0; i<6; i++) {
+    const a = ang + (Math.random()-.5)*.6;
+    mkParticle(bx, by, Math.cos(a)*180, Math.sin(a)*180, .15, '#ffcc44', 2+Math.random()*3);
+  }
+}
+
+function mkParticle(x,y,vx,vy,life,color,r) {
+  particles.push({x,y,vx,vy,life,maxLife:life,color,r});
+}
+
+function blood(x,y) {
+  for (let i=0; i<10; i++) {
+    const a=Math.random()*Math.PI*2, s=40+Math.random()*160;
+    mkParticle(x,y,Math.cos(a)*s,Math.sin(a)*s,.5+Math.random()*.4,'#c0392b',2+Math.random()*4);
+  }
+}
+
+// ════════════════════════════════════════════════
+//  KILL
+// ════════════════════════════════════════════════
+function killEnt(e, killer) {
+  if (!e.alive) return;
+  e.alive = false;
+  blood(e.x, e.y);
+  // Drop loot
+  if (Math.random()<.7)
+    loot.push({ x:e.x+(Math.random()-.5)*20, y:e.y+(Math.random()-.5)*20,
+                type:Math.random()<.5?'hp':'ammo', gone:false });
+  if (!killer) return;
+  killer.kills++;
+  if (killer.isHuman) { kills++; addFeed(`YOU eliminated ${e.name}`); }
+  else if (e.isHuman)  addFeed(`${killer.name} killed YOU`, true);
+  else if (Math.random()<.25) addFeed(`${killer.name} → ${e.name}`);
+}
+
+function addFeed(msg, isYou=false) {
+  const feed = document.getElementById('killFeed');
+  const el   = document.createElement('div');
+  el.className = 'killEntry';
+  if (isYou) el.style.borderColor = '#e74c3c';
+  el.textContent = msg;
+  feed.appendChild(el);
+  setTimeout(()=>el.remove(), 3000);
+}
+
+// ════════════════════════════════════════════════
+//  AI UPDATE
+// ════════════════════════════════════════════════
+function updateBot(b, dt, now) {
+  if (!b.alive) return;
+  b.aiTimer -= dt;
+
+  // Zone flee
+  const dz = Math.hypot(b.x-zone.cx, b.y-zone.cy);
+  if (dz > zone.r*.88) {
+    const a = Math.atan2(zone.cy-b.y, zone.cx-b.x);
+    b.angle = a;
+    moveEntity(b, Math.cos(a), Math.sin(a), dt);
+    return;
+  }
+
+  // Find nearest enemy
+  let nearest=null, nearD=Infinity;
+  const all = bots.concat(player ? [player] : []);
+  for (const e of all) {
+    if (!e||!e.alive||e===b) continue;
+    const d=Math.hypot(e.x-b.x,e.y-b.y);
+    if (d<nearD) { nearD=d; nearest=e; }
+  }
+
+  if (nearest && nearD < 380) {
+    // Combat
+    const ang = Math.atan2(nearest.y-b.y, nearest.x-b.x);
+    b.angle = ang;
+    // Strafe & close
+    const side = Math.sin(now*.0008+b.x*.001)*50;
+    const tx = nearest.x + Math.cos(ang+Math.PI)*180 + Math.cos(ang+Math.PI/2)*side;
+    const ty = nearest.y + Math.sin(ang+Math.PI)*180 + Math.sin(ang+Math.PI/2)*side;
+    const da = Math.atan2(ty-b.y, tx-b.x);
+    const d2 = Math.hypot(tx-b.x, ty-b.y);
+    if (d2>10) moveEntity(b, Math.cos(da), Math.sin(da), dt);
+    // Shoot
+    if (now-b.lastShot > b.shootDelay && b.ammo>0) {
+      doShoot(b, ang+(Math.random()-.5)*.12);
+      b.lastShot=now;
+    }
+    if (b.ammo<=0&&!b.reloading) { b.reloading=true; b.reloadTimer=2.5; }
+  } else {
+    // Wander
+    if (b.aiTimer<=0) {
+      const a=Math.random()*Math.PI*2;
+      b.aiDx=Math.cos(a); b.aiDy=Math.sin(a);
+      b.aiTimer=1.5+Math.random()*3;
+    }
+    b.angle=Math.atan2(b.aiDy,b.aiDx);
+    moveEntity(b, b.aiDx, b.aiDy, dt);
+  }
+
+  // Reload
+  if (b.reloading) {
+    b.reloadTimer-=dt;
+    if (b.reloadTimer<=0) {
+      const need=30-b.ammo, give=Math.min(need,b.reserve);
+      b.ammo+=give; b.reserve-=give; b.reloading=false;
+    }
+  }
+
+  // Loot pickup
+  for (const l of loot) {
+    if (l.gone) continue;
+    if (Math.hypot(b.x-l.x,b.y-l.y)<18) {
+      l.gone=true;
+      if (l.type==='hp') b.hp=Math.min(b.maxHp,b.hp+30);
+      else b.reserve=Math.min(240,b.reserve+60);
+    }
+  }
+}
+
+// ════════════════════════════════════════════════
+//  PLAYER UPDATE
+// ════════════════════════════════════════════════
+function updatePlayer(dt) {
+  if (!player||!player.alive) return;
+
+  // Movement
+  let dx=0,dy=0;
+  if (keys['w']||keys['arrowup'])    dy-=1;
+  if (keys['s']||keys['arrowdown'])  dy+=1;
+  if (keys['a']||keys['arrowleft'])  dx-=1;
+  if (keys['d']||keys['arrowright']) dx+=1;
+  if (dx||dy) {
+    const len=Math.hypot(dx,dy); dx/=len; dy/=len;
+    moveEntity(player, dx, dy, dt);
+    if (Math.random()<.25)
+      mkParticle(player.x+(Math.random()-.5)*8, player.y+(Math.random()-.5)*8,
+        (Math.random()-.5)*30,(Math.random()-.5)*30,.35,'rgba(100,80,50,0.4)',3+Math.random()*3);
+  }
+
+  // Aim
+  player.angle = Math.atan2((cam.y+mouse.y)-player.y, (cam.x+mouse.x)-player.x);
+
+  // Shoot
+  if (mouse.down && shootCD<=0 && player.ammo>0 && !player.reloading) {
+    doShoot(player, player.angle);
+    shootCD=0.11;
+  }
+  shootCD-=dt;
+
+  // Reload
+  if (keys['r'] && !player.reloading && player.ammo<30 && player.reserve>0) {
+    player.reloading=true; player.reloadTimer=2.5; keys['r']=false;
+  }
+  if (player.reloading) {
+    player.reloadTimer-=dt;
+    if (player.reloadTimer<=0) {
+      const need=30-player.ammo, give=Math.min(need,player.reserve);
+      player.ammo+=give; player.reserve-=give; player.reloading=false;
+    }
+  }
+
+  // Loot
+  for (const l of loot) {
+    if (l.gone) continue;
+    if (Math.hypot(player.x-l.x, player.y-l.y)<20) {
+      l.gone=true;
+      if (l.type==='hp') {
+        player.hp=Math.min(player.maxHp,player.hp+30);
+        addFeed('Medkit +30 HP ❤');
+      } else {
+        player.reserve=Math.min(240,player.reserve+60);
+        addFeed('Ammo +60 🔸');
+      }
+    }
+  }
+}
+
+// ════════════════════════════════════════════════
+//  ZONE UPDATE
+// ════════════════════════════════════════════════
+function updateZone(dt) {
+  zone.timer-=dt;
+  if (zone.timer<=0) {
+    zone.cx=zone.tcx; zone.cy=zone.tcy; zone.r=zone.tr;
+    zone.phase++;
+    const nr=Math.max(80, zone.r*.48);
+    zone.tcx=zone.cx+(Math.random()-.5)*zone.r*.5;
+    zone.tcy=zone.cy+(Math.random()-.5)*zone.r*.5;
+    zone.tcx=Math.max(nr,Math.min(WORLD-nr,zone.tcx));
+    zone.tcy=Math.max(nr,Math.min(WORLD-nr,zone.tcy));
+    zone.tr=nr;
+    zone.timer=50+zone.phase*5;
+  }
+
+  // Smoothly shrink
+  const t=dt*0.6;
+  zone.cx+=(zone.tcx-zone.cx)*t;
+  zone.cy+=(zone.tcy-zone.cy)*t;
+  zone.r +=(zone.tr -zone.r )*t*.2;
+
+  // Damage outside zone
+  const all=[player,...bots].filter(e=>e&&e.alive);
+  for (const e of all) {
+    if (Math.hypot(e.x-zone.cx,e.y-zone.cy)>zone.r) {
+      e.hp-=4*dt;
+      if (e.hp<=0) killEnt(e,null);
+    }
+  }
+}
+
+// ════════════════════════════════════════════════
+//  BULLETS UPDATE
+// ════════════════════════════════════════════════
+function updateBullets(dt) {
+  for (let i=bullets.length-1; i>=0; i--) {
+    const b=bullets[i];
+    b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+    if (b.life<=0||b.x<0||b.x>WORLD||b.y<0||b.y>WORLD) { bullets.splice(i,1); continue; }
+    if (inBuilding(b.x,b.y)) {
+      mkParticle(b.x,b.y,(Math.random()-.5)*80,(Math.random()-.5)*80,.2,'#ffaa00',3);
+      bullets.splice(i,1); continue;
+    }
+    // Hit entities
+    const targets=[player,...bots].filter(e=>e&&e.alive&&e!==b.owner);
+    let hit=false;
+    for (const t of targets) {
+      if (Math.hypot(b.x-t.x,b.y-t.y)<t.r+b.r) {
+        t.hp-=b.dmg; blood(b.x,b.y);
+        if (t.isHuman) flashDamage();
+        if (t.hp<=0) killEnt(t,b.owner);
+        bullets.splice(i,1); hit=true; break;
+      }
+    }
+    if (hit) continue;
+  }
+}
+
+function flashDamage() {
+  const el=document.getElementById('dmgOverlay');
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+
+// ════════════════════════════════════════════════
+//  PARTICLES UPDATE
+// ════════════════════════════════════════════════
+function updateParticles(dt) {
+  for (let i=particles.length-1; i>=0; i--) {
+    const p=particles[i];
+    p.x+=p.vx*dt; p.y+=p.vy*dt;
+    p.vx*=.92; p.vy*=.92;
+    p.life-=dt;
+    if (p.life<=0) particles.splice(i,1);
+  }
+}
+
+// ════════════════════════════════════════════════
+//  HUD
+// ════════════════════════════════════════════════
+function updateHUD() {
+  if (!player) return;
+  const hpPct = Math.max(0,player.hp/player.maxHp*100);
+  document.getElementById('healthFill').style.width = hpPct+'%';
+  document.getElementById('healthFill').style.background =
+    hpPct>50 ? 'linear-gradient(90deg,#2ecc71,#55efc4)' :
+    hpPct>25 ? 'linear-gradient(90deg,#f1c40f,#fdcb6e)' :
+               'linear-gradient(90deg,#e74c3c,#ff7675)';
+  document.getElementById('healthNum').textContent = Math.ceil(player.hp)+' / '+player.maxHp;
+  document.getElementById('ammoCount').textContent = player.ammo;
+  document.getElementById('ammoReserve').textContent = '/ '+player.reserve;
+  document.getElementById('weaponName').textContent = player.reloading ? 'RELOADING...' : 'AR-15';
+  const alive = bots.filter(b=>b.alive).length + (player.alive?1:0);
+  document.getElementById('aliveCount').textContent = alive;
+  document.getElementById('zoneTimer').textContent = Math.ceil(Math.max(0,zone.timer));
+  document.getElementById('zoneLabel').textContent =
+    zone.timer>15 ? 'SAFE ZONE' : 'ZONE CLOSING!';
+}
+
+// ════════════════════════════════════════════════
+//  MINIMAP
+// ════════════════════════════════════════════════
+function drawMinimap() {
+  const S=160, scale=S/WORLD;
+  mctx.clearRect(0,0,S,S);
+  mctx.fillStyle='#1a3a14'; mctx.fillRect(0,0,S,S);
+
+  // Water
+  for (let r=0; r<COLS; r++) for (let c=0; c<COLS; c++) {
+    const t=terrain[r*COLS+c];
+    if (t===WATER) { mctx.fillStyle='#1a3a5c'; mctx.fillRect(c*TILE*scale,r*TILE*scale,TILE*scale+1,TILE*scale+1); }
+    else if (t===ROAD) { mctx.fillStyle='#444'; mctx.fillRect(c*TILE*scale,r*TILE*scale,TILE*scale+1,TILE*scale+1); }
+    else if (t===BUILDING) { mctx.fillStyle='#666'; mctx.fillRect(c*TILE*scale,r*TILE*scale,TILE*scale+1,TILE*scale+1); }
+  }
+
+  // Zone circle
+  mctx.strokeStyle='rgba(68,170,255,0.8)'; mctx.lineWidth=1.5;
+  mctx.beginPath(); mctx.arc(zone.cx*scale,zone.cy*scale,zone.r*scale,0,Math.PI*2); mctx.stroke();
+
+  // Bots
+  mctx.fillStyle='#e74c3c';
+  bots.filter(b=>b.alive).forEach(b=>{
+    mctx.beginPath(); mctx.arc(b.x*scale,b.y*scale,2,0,Math.PI*2); mctx.fill();
+  });
+
+  // Player
+  if (player&&player.alive) {
+    mctx.fillStyle='#f5a623';
+    mctx.beginPath(); mctx.arc(player.x*scale,player.y*scale,3.5,0,Math.PI*2); mctx.fill();
+    // direction
+    mctx.strokeStyle='#f5a623'; mctx.lineWidth=1;
+    mctx.beginPath();
+    mctx.moveTo(player.x*scale, player.y*scale);
+    mctx.lineTo((player.x+Math.cos(player.angle)*25)*scale, (player.y+Math.sin(player.angle)*25)*scale);
+    mctx.stroke();
+  }
+}
+
+// ════════════════════════════════════════════════
+//  DRAW WORLD
+// ════════════════════════════════════════════════
+function drawTerrain() {
+  const sc=Math.floor(cam.x/TILE), sr=Math.floor(cam.y/TILE);
+  const ec=Math.min(COLS-1,sc+Math.ceil(canvas.width/TILE)+2);
+  const er=Math.min(COLS-1,sr+Math.ceil(canvas.height/TILE)+2);
+  for (let r=Math.max(0,sr); r<=er; r++) for (let c=Math.max(0,sc); c<=ec; c++) {
+    const t=terrain[r*COLS+c];
+    const colors=TC[t]||TC[GRASS];
+    ctx.fillStyle=colors[(r*3+c*7)%colors.length];
+    ctx.fillRect(c*TILE-cam.x, r*TILE-cam.y, TILE+1, TILE+1);
+  }
+}
+
+function drawBuildings() {
+  for (const b of buildings) {
+    const sx=b.x-cam.x, sy=b.y-cam.y;
+    if (sx+b.w<0||sx>canvas.width||sy+b.h<0||sy>canvas.height) continue;
+    // Shadow
+    ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(sx+5,sy+5,b.w,b.h);
+    // Walls
+    ctx.fillStyle='#7a7a7a'; ctx.fillRect(sx,sy,b.w,b.h);
+    // Roof
+    ctx.fillStyle='#888'; ctx.fillRect(sx,sy,b.w,b.h);
+    ctx.strokeStyle='#555'; ctx.lineWidth=2; ctx.strokeRect(sx,sy,b.w,b.h);
+    // Windows
+    ctx.fillStyle='#2a2a35';
+    for (let wy=10; wy<b.h-12; wy+=18) for (let wx=10; wx<b.w-12; wx+=18)
+      ctx.fillRect(sx+wx,sy+wy,8,8);
+    // Door
+    ctx.fillStyle='#555'; ctx.fillRect(sx+b.w/2-6,sy+b.h-14,12,14);
+  }
+}
+
+function drawTrees() {
+  for (const t of trees) {
+    const sx=t.x-cam.x, sy=t.y-cam.y;
+    if (sx+t.r<0||sx-t.r>canvas.width||sy+t.r<0||sy-t.r>canvas.height) continue;
+    ctx.fillStyle='rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(sx+5,sy+7,t.r*.85,t.r*.45,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#4a2810';
+    ctx.beginPath(); ctx.arc(sx,sy,4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#1d5c19';
+    ctx.beginPath(); ctx.arc(sx,sy-5,t.r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#226e1e';
+    ctx.beginPath(); ctx.arc(sx-t.r*.25,sy-t.r*.4,t.r*.6,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawLoot() {
+  const now=Date.now();
+  for (const l of loot) {
+    if (l.gone) continue;
+    const sx=l.x-cam.x, sy=l.y-cam.y;
+    if (sx<-20||sx>canvas.width+20||sy<-20||sy>canvas.height+20) continue;
+    const bob=Math.sin(now*.003+l.x)*.3*TILE*.12;
+    const isHp=l.type==='hp';
+    // Glow
+    const grad=ctx.createRadialGradient(sx,sy+bob,0,sx,sy+bob,18);
+    grad.addColorStop(0, isHp?'rgba(46,204,113,0.4)':'rgba(230,126,34,0.4)');
+    grad.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(sx,sy+bob,18,0,Math.PI*2); ctx.fill();
+    // Icon
+    ctx.fillStyle=isHp?'#2ecc71':'#e67e22';
+    ctx.beginPath(); ctx.arc(sx,sy+bob,8,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='bold 10px Courier New';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(isHp?'+':'A',sx,sy+bob);
+  }
+}
+
+function drawZone() {
+  const sx=zone.cx-cam.x, sy=zone.cy-cam.y;
+  // Outside overlay
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0,0,canvas.width,canvas.height);
+  ctx.arc(sx,sy,zone.r,0,Math.PI*2,true);
+  ctx.fillStyle='rgba(0,60,180,0.18)';
+  ctx.fill();
+  // Zone border
+  ctx.strokeStyle='rgba(50,160,255,0.85)';
+  ctx.lineWidth=2.5; ctx.setLineDash([14,7]);
+  ctx.beginPath(); ctx.arc(sx,sy,zone.r,0,Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+  // Next zone preview
+  const nsx=zone.tcx-cam.x, nsy=zone.tcy-cam.y;
+  ctx.strokeStyle='rgba(255,80,80,0.25)'; ctx.lineWidth=1.5;
+  ctx.setLineDash([6,5]);
+  ctx.beginPath(); ctx.arc(nsx,nsy,zone.tr,0,Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawEntity(e) {
+  if (!e.alive) return;
+  const sx=e.x-cam.x, sy=e.y-cam.y;
+  if (sx+e.r+40<0||sx-e.r>canvas.width||sy+e.r+40<0||sy-e.r>canvas.height) return;
+
+  ctx.save();
+  ctx.translate(sx,sy);
+  ctx.rotate(e.angle);
+
+  // Shadow
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle='rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(sx+4,sy+5,e.r*.75,e.r*.35,0,0,Math.PI*2); ctx.fill();
+  ctx.translate(sx,sy);
+  ctx.rotate(e.angle);
+
+  // Body
+  ctx.fillStyle=e.color;
+  ctx.beginPath(); ctx.arc(0,0,e.r,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,0.35)'; ctx.lineWidth=2; ctx.stroke();
+  // Highlight
+  ctx.fillStyle='rgba(255,255,255,0.18)';
+  ctx.beginPath(); ctx.arc(-e.r*.3,-e.r*.3,e.r*.38,0,Math.PI*2); ctx.fill();
+  // Gun
+  ctx.fillStyle=e.isHuman?'#c8a020':'#444';
+  ctx.fillRect(e.r*.15,-3.5,e.r*1.3,7);
+  ctx.fillStyle='#222';
+  ctx.fillRect(e.r*.85,-2.5,e.r*.55,5);
+  // Face dot
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(0,0,4,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(e.r*.3,0,2,0,Math.PI*2); ctx.fill();
+
+  ctx.restore();
+
+  // Health bar
+  const bw=32, bh=5;
+  const hpR=Math.max(0,e.hp/e.maxHp);
+  ctx.fillStyle='#111';
+  ctx.fillRect(sx-bw/2, sy-e.r-14, bw, bh);
+  ctx.fillStyle=hpR>.5?'#2ecc71':hpR>.25?'#f1c40f':'#e74c3c';
+  ctx.fillRect(sx-bw/2, sy-e.r-14, bw*hpR, bh);
+  ctx.strokeStyle='rgba(0,0,0,0.4)'; ctx.lineWidth=1;
+  ctx.strokeRect(sx-bw/2, sy-e.r-14, bw, bh);
+
+  // Player label
+  if (e.isHuman) {
+    ctx.fillStyle='#f5a623';
+    ctx.font='bold 11px Courier New';
+    ctx.textAlign='center'; ctx.textBaseline='bottom';
+    ctx.fillText('YOU', sx, sy-e.r-16);
+  }
+}
+
+function drawBullets() {
+  for (const b of bullets) {
+    const sx=b.x-cam.x, sy=b.y-cam.y;
+    // Trail
+    const ang=Math.atan2(b.vy,b.vx);
+    ctx.fillStyle='rgba(255,240,100,0.6)';
+    ctx.beginPath(); ctx.arc(sx-Math.cos(ang)*10,sy-Math.sin(ang)*10,1.5,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#ffee44';
+    ctx.beginPath(); ctx.arc(sx,sy,b.r,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const sx=p.x-cam.x, sy=p.y-cam.y;
+    const alpha=p.life/p.maxLife;
+    ctx.globalAlpha=Math.max(0,Math.min(1,alpha));
+    ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(sx,sy,p.r,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+
+// ════════════════════════════════════════════════
+//  GAME LOOP
+// ════════════════════════════════════════════════
+let lastTS=0;
+function loop(ts) {
+  if (!running) return;
+  const dt=Math.min((ts-lastTS)/1000, 0.05);
+  lastTS=ts;
+  gameTime+=dt;
+
+  const now=Date.now();
+
+  // Camera
+  if (player) {
+    cam.x=player.x-canvas.width/2;
+    cam.y=player.y-canvas.height/2;
+  }
+
+  // Update
+  updatePlayer(dt);
+  bots.forEach(b=>updateBot(b,dt,now));
+  updateBullets(dt);
+  updateParticles(dt);
+  updateZone(dt);
+  updateHUD();
+
+  // Draw
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawTerrain();
+  drawBuildings();
+  drawTrees();
+  drawLoot();
+  drawZone();
+  bots.forEach(drawEntity);
+  if (player) drawEntity(player);
+  drawBullets();
+  drawParticles();
+  drawMinimap();
+
+  // End conditions
+  const alive=bots.filter(b=>b.alive).length;
+  if (player && !player.alive) { endGame(false); return; }
+  if (alive===0 && player && player.alive) { endGame(true); return; }
+
+  requestAnimationFrame(loop);
+}
+
+function endGame(won) {
+  running=false;
+  if (won) {
+    document.getElementById('winStats').textContent=`Kills: ${kills} · Time: ${Math.floor(gameTime)}s`;
+    document.getElementById('winScreen').style.display='flex';
+  } else {
+    document.getElementById('deathStats').textContent=`Kills: ${kills} · Survived: ${Math.floor(gameTime)}s`;
+    document.getElementById('deathScreen').style.display='flex';
+  }
+}
+
+// ════════════════════════════════════════════════
+//  START
+// ════════════════════════════════════════════════
+function startGame() {
+  document.getElementById('startScreen').style.display='none';
+  document.getElementById('gameWrapper').classList.add('active');
+
+  genMap();
+
+  // Player spawn (center)
+  player=mkPlayer(WORLD/2, WORLD/2, true);
+
+  // 99 bots
+  bots=[];
+  for (let i=0; i<99; i++) {
+    let x,y;
+    do { x=300+Math.random()*(WORLD-600); y=300+Math.random()*(WORLD-600); }
+    while (Math.hypot(x-WORLD/2,y-WORLD/2)<300);
+    bots.push(mkPlayer(x,y,false));
+  }
+
+  zone.cx=WORLD/2; zone.cy=WORLD/2; zone.r=WORLD*.62;
+  zone.tcx=WORLD/2+(Math.random()-.5)*600;
+  zone.tcy=WORLD/2+(Math.random()-.5)*600;
+  zone.tr=WORLD*.38; zone.timer=65; zone.phase=0;
+
+  kills=0; gameTime=0; running=true;
+  lastTS=performance.now();
+  requestAnimationFrame(loop);
+}
+
+// ════════════════════════════════════════════════
+//  INPUT
+// ════════════════════════════════════════════════
+document.addEventListener('keydown', e=>{
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+});
+document.addEventListener('keyup',   e=>{ keys[e.key.toLowerCase()]=false; });
+document.addEventListener('mousemove',e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+document.addEventListener('mousedown',e=>{ if(e.button===0) mouse.down=true; });
+document.addEventListener('mouseup',  e=>{ if(e.button===0) mouse.down=false; });
+document.addEventListener('contextmenu',e=>e.preventDefault());
+</script>
+</body>
+</html>
